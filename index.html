@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SNAKE RETRO</title>
+<style>
+  :root{
+    --lcd:#9bbc0f;       /* Game Boy / Nokia LCD green */
+    --lcd-dark:#0f380f;  /* dark pixel */
+    --lcd-mid:#306230;
+    --lcd-light:#8bac0f;
+    --shell:#1c2530;
+    --shell-light:#2a3644;
+    --accent:#c8ff00;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Press Start 2P","Courier New",monospace;
+    background:radial-gradient(circle at 50% 20%,#26323f 0%,#11161d 70%);
+    color:var(--lcd);
+    display:flex;align-items:center;justify-content:center;
+    min-height:100dvh;padding:12px;overflow:hidden;
+    user-select:none;
+  }
+  .console{
+    width:min(440px,100%);
+    background:linear-gradient(160deg,var(--shell-light),var(--shell));
+    border-radius:22px;
+    padding:18px 18px 22px;
+    box-shadow:0 18px 40px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.06);
+    border:1px solid #0a0e13;
+  }
+  .brand{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:11px;letter-spacing:1px;color:#7d8a99;margin-bottom:10px;
+    font-family:"Courier New",monospace;font-weight:bold;
+  }
+  .brand b{color:var(--accent)}
+  /* LCD screen */
+  .screen-frame{
+    background:#0a1a0a;border-radius:10px;padding:12px;
+    box-shadow:inset 0 0 0 3px #050a05,inset 0 0 24px rgba(0,0,0,.6);
+  }
+  .hud{
+    display:flex;justify-content:space-between;align-items:center;
+    color:var(--lcd);font-family:"Courier New",monospace;font-weight:bold;
+    font-size:13px;margin-bottom:8px;letter-spacing:.5px;
+    text-shadow:0 0 6px rgba(155,188,15,.5);
+  }
+  .hud .seg{display:flex;flex-direction:column;line-height:1.3}
+  .hud .seg small{font-size:9px;color:var(--lcd-mid);letter-spacing:0}
+  canvas{
+    width:100%;display:block;border-radius:4px;
+    image-rendering:pixelated;background:var(--lcd);
+    box-shadow:0 0 0 2px #050a05;
+  }
+  .overlay{
+    position:relative;
+  }
+  .panel{
+    position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;
+    background:rgba(10,26,10,.82);color:var(--lcd);border-radius:4px;
+    padding:16px;gap:12px;backdrop-filter:blur(1px);
+  }
+  .panel.hidden{display:none}
+  .panel h1{font-size:20px;letter-spacing:1px;color:var(--accent);
+    text-shadow:0 0 10px rgba(200,255,0,.5);font-family:"Courier New",monospace}
+  .panel p{font-size:12px;line-height:1.7;color:#bfe24a;font-family:"Courier New",monospace}
+  .panel .big{font-size:34px;color:#fff;font-family:"Courier New",monospace;font-weight:bold}
+  .stars{font-size:24px;letter-spacing:4px;color:var(--accent);
+    text-shadow:0 0 8px rgba(200,255,0,.5)}
+  .btn{
+    font-family:"Courier New",monospace;font-weight:bold;
+    background:var(--lcd);color:var(--lcd-dark);border:none;
+    padding:10px 18px;border-radius:6px;font-size:13px;letter-spacing:1px;
+    cursor:pointer;box-shadow:0 3px 0 #5a7a0a;transition:transform .05s;
+  }
+  .btn:active{transform:translateY(2px);box-shadow:0 1px 0 #5a7a0a}
+  .btn.ghost{background:transparent;color:var(--lcd);box-shadow:0 0 0 2px var(--lcd-mid)}
+  .btn.gold{background:var(--accent);box-shadow:0 3px 0 #7a8a00}
+  .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  /* level grid */
+  .levelgrid{
+    display:grid;grid-template-columns:repeat(5,1fr);gap:6px;
+    width:100%;max-height:200px;overflow-y:auto;padding:4px;
+  }
+  .levelgrid button{
+    font-family:"Courier New",monospace;font-weight:bold;position:relative;
+    aspect-ratio:1;border:none;border-radius:5px;font-size:12px;cursor:pointer;
+    background:var(--lcd-mid);color:var(--lcd);
+  }
+  .levelgrid button.cleared{background:var(--lcd);color:var(--lcd-dark)}
+  .levelgrid button.locked{background:#16301a;color:#2f5230;cursor:not-allowed}
+  .levelgrid button.current{box-shadow:0 0 0 2px var(--accent);color:#fff}
+  .levelgrid button .st{position:absolute;bottom:1px;left:0;right:0;
+    font-size:7px;color:var(--lcd-dark);line-height:1}
+  .levelgrid button:not(.cleared) .st{color:var(--accent)}
+  .pager{display:flex;align-items:center;justify-content:space-between;width:100%;
+    font-family:"Courier New",monospace;font-weight:bold;font-size:12px;gap:8px}
+  .pager input{width:84px;text-align:center;font-family:"Courier New",monospace;
+    background:#0a1a0a;color:var(--accent);border:2px solid var(--lcd-mid);
+    border-radius:5px;padding:6px;font-size:12px}
+  /* controls */
+  .controls{
+    margin-top:16px;display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;
+  }
+  .dpad{
+    display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);
+    gap:4px;justify-content:start;
+  }
+  .dpad button{
+    border:none;border-radius:8px;background:linear-gradient(#3a4655,#222c38);
+    color:var(--lcd);font-size:18px;cursor:pointer;
+    box-shadow:0 3px 0 #0c1118;font-family:monospace;
+  }
+  .dpad button:active{transform:translateY(2px);box-shadow:0 1px 0 #0c1118}
+  .dpad .empty{visibility:hidden}
+  .actions{display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+  .ab{display:flex;gap:10px}
+  .ab button{
+    width:54px;height:54px;border-radius:50%;border:none;cursor:pointer;
+    font-family:"Courier New",monospace;font-weight:bold;font-size:11px;
+    background:radial-gradient(circle at 35% 30%,#b13b3b,#7a1f1f);
+    color:#fff;box-shadow:0 3px 0 #4a1212;
+  }
+  .ab button:active{transform:translateY(2px);box-shadow:0 1px 0 #4a1212}
+  .hint{font-size:9px;color:#5d6b7a;text-align:center;margin-top:10px;
+    font-family:"Courier New",monospace;line-height:1.6}
+  .langgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+  .langgrid .btn{width:100%}
+  @media(max-width:380px){
+    .dpad{grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px)}
+  }
+</style>
+</head>
+<body>
+<div class="console">
+  <div class="brand"><span>SNAKE<b>·</b>RETRO</span><span id="brandRight">DEMO</span></div>
+
+  <div class="screen-frame">
+    <div class="hud">
+      <div class="seg"><span id="hudLevel">LV 1</span><small id="hudMode">CLASSIC</small></div>
+      <div class="seg" style="text-align:center"><span id="hudScore">0</span><small data-i18n="score_lbl">SCORE</small></div>
+      <div class="seg" style="text-align:right"><span id="hudGoal">0/5</span><small data-i18n="goal_lbl">GOAL</small></div>
+    </div>
+
+    <div class="overlay">
+      <canvas id="game" width="340" height="340"></canvas>
+
+      <!-- Language select (first launch only) -->
+      <div class="panel" id="langPanel">
+        <h1>LANGUAGE</h1>
+        <p style="color:#7d8a99;font-size:10px">选择语言 · 言語 · 언어</p>
+        <div class="langgrid">
+          <button class="btn" data-lang="zh">中文</button>
+          <button class="btn" data-lang="en">English</button>
+          <button class="btn" data-lang="ja">日本語</button>
+          <button class="btn" data-lang="ko">한국어</button>
+        </div>
+      </div>
+
+      <!-- Start / Menu -->
+      <div class="panel hidden" id="menuPanel">
+        <h1>SNAKE RETRO</h1>
+        <p data-i18n="menu_sub"></p>
+        <p id="menuStats" style="font-size:11px;color:#bfe24a"></p>
+        <div class="row">
+          <button class="btn" id="playBtn"></button>
+        </div>
+        <div class="row">
+          <button class="btn ghost" id="selectBtn" data-i18n="select"></button>
+          <button class="btn ghost" id="soundBtn"></button>
+        </div>
+      </div>
+
+      <!-- Level select -->
+      <div class="panel hidden" id="selectPanel">
+        <div class="pager">
+          <button class="btn ghost" id="pagePrev">&#9664;</button>
+          <span id="pageLabel">1-50</span>
+          <button class="btn ghost" id="pageNext">&#9654;</button>
+        </div>
+        <div class="levelgrid" id="levelGrid"></div>
+        <div class="pager">
+          <span data-i18n="jump"></span>
+          <input id="jumpInput" type="number" min="1" max="20" placeholder="1-20">
+          <button class="btn" id="jumpBtn" data-i18n="go"></button>
+        </div>
+        <button class="btn ghost" id="backBtn" data-i18n="back"></button>
+      </div>
+
+      <!-- Pause -->
+      <div class="panel hidden" id="pausePanel">
+        <h1 data-i18n="paused"></h1>
+        <div class="row">
+          <button class="btn" id="resumeBtn" data-i18n="resume"></button>
+          <button class="btn ghost" id="quitBtn" data-i18n="menu"></button>
+        </div>
+      </div>
+
+      <!-- Win -->
+      <div class="panel hidden" id="winPanel">
+        <h1 data-i18n="win"></h1>
+        <div class="big" id="winLevel">LV 1</div>
+        <div class="stars" id="winStars"></div>
+        <p id="winInfo">Score 0</p>
+        <div class="row">
+          <button class="btn" id="nextBtn" data-i18n="next"></button>
+          <button class="btn ghost" id="winMenuBtn" data-i18n="menu"></button>
+        </div>
+      </div>
+
+      <!-- Lose -->
+      <div class="panel hidden" id="losePanel">
+        <h1 data-i18n="gameover"></h1>
+        <p id="loseInfo"></p>
+        <div class="row">
+          <button class="btn" id="retryBtn" data-i18n="retry"></button>
+          <button class="btn ghost" id="loseMenuBtn" data-i18n="menu"></button>
+        </div>
+      </div>
+
+      <!-- Demo end / upsell -->
+      <div class="panel hidden" id="upsellPanel">
+        <h1 data-i18n="demo_end"></h1>
+        <p data-i18n="demo_sub"></p>
+        <div class="stars" id="upsellScore"></div>
+        <div class="row"><button class="btn gold" id="unlockBtn" data-i18n="unlock"></button></div>
+        <div class="row">
+          <button class="btn ghost" id="upsellReplayBtn" data-i18n="retry"></button>
+          <button class="btn ghost" id="upsellMenuBtn" data-i18n="menu"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="dpad">
+      <span class="empty"></span>
+      <button data-dir="up">&#9650;</button>
+      <span class="empty"></span>
+      <button data-dir="left">&#9664;</button>
+      <span class="empty"></span>
+      <button data-dir="right">&#9654;</button>
+      <span class="empty"></span>
+      <button data-dir="down">&#9660;</button>
+      <span class="empty"></span>
+    </div>
+    <div class="actions">
+      <div class="ab">
+        <button id="btnB" data-i18n="pause_btn"></button>
+        <button id="btnA" data-i18n="boost_btn"></button>
+      </div>
+    </div>
+  </div>
+  <div class="hint" data-i18n="hint"></div>
+</div>
+
+<script>
+/* ============================================================
+   SNAKE RETRO — 程序化關卡 · 4 語系 · Bonus果 · 漸進加速 · 8-bit音效
+   單檔離線版本。進度/星等/語言/音效存於 localStorage。
+
+   ►► 試玩版 / 完整版切換：改下面這一行 ◄◄
+      IS_DEMO = true  → 試玩版（前 20 關，過關後導購）
+      IS_DEMO = false → 完整付費版（5000 關）
+   上架到 itch.io 後，把 BUY_URL 換成你的商品連結。
+   ============================================================ */
+(function(){
+'use strict';
+
+const IS_DEMO   = true;                 // ← 試玩版=true；完整版改 false
+const DEMO_LIMIT= 20;
+const FULL_MAX  = 5000;
+const TOTAL     = IS_DEMO ? DEMO_LIMIT : FULL_MAX;
+const BUY_URL   = 'https://itch.io/';   // ← 上架後換成你的 itch.io 商品連結
+
+/* ============================================================
+   多語系 (zh / en / ja / ko) — 首次啟動選擇後固定不變
+   ============================================================ */
+const I18N = {
+  zh:{
+    menu_sub:"經典復刻 · 方向鍵 / 滑動 控制",
+    select:"選擇關卡", jump:"跳關:", go:"GO", back:"返回",
+    paused:"暫停", resume:"繼續", menu:"主選單",
+    win:"過關!", next:"下一關 \u25B6", gameover:"GAME OVER", retry:"再試一次",
+    score_lbl:"分數", goal_lbl:"目標", pause_btn:"暫停", boost_btn:"加速",
+    hint:"鍵盤: 方向鍵/WASD 移動 · 空白鍵暫停 · 按住 Shift 加速",
+    resume_fmt:"繼續第 {n} 關", wall_solid:"實牆", wall_wrap:"穿牆",
+    milestone:"里程碑!", score_fmt:"分數 {s}", eaten_fmt:"(吃了 {a}/{g})",
+    hit_wall:"撞到牆!", hit_obstacle:"撞到障礙!", hit_self:"咬到自己!",
+    sound_on:"音效:開", sound_off:"音效:關", cleared_lbl:"通關",
+    demo_end:"試玩結束!", demo_sub:"解鎖全部 5000 關\n＋ Bonus 果 ＋ 8-bit 音效",
+    unlock:"解鎖完整版 $3", stats_fmt:"通關 {c}/{t} · \u2605{s}/{m}"
+  },
+  en:{
+    menu_sub:"Classic Remake · Arrows / Swipe to move",
+    select:"SELECT LEVEL", jump:"Jump:", go:"GO", back:"BACK",
+    paused:"PAUSED", resume:"RESUME", menu:"MENU",
+    win:"CLEARED!", next:"NEXT \u25B6", gameover:"GAME OVER", retry:"RETRY",
+    score_lbl:"SCORE", goal_lbl:"GOAL", pause_btn:"PAUSE", boost_btn:"BOOST",
+    hint:"Keys: Arrows/WASD move · Space pause · Hold Shift to boost",
+    resume_fmt:"Continue Lv {n}", wall_solid:"WALL", wall_wrap:"WRAP",
+    milestone:"Milestone!", score_fmt:"Score {s}", eaten_fmt:"(ate {a}/{g})",
+    hit_wall:"Hit the wall!", hit_obstacle:"Hit an obstacle!", hit_self:"Bit yourself!",
+    sound_on:"SOUND:ON", sound_off:"SOUND:OFF", cleared_lbl:"Cleared",
+    demo_end:"DEMO OVER!", demo_sub:"Unlock all 5000 levels\n+ Bonus food + 8-bit sound",
+    unlock:"UNLOCK FULL $3", stats_fmt:"Cleared {c}/{t} · \u2605{s}/{m}"
+  },
+  ja:{
+    menu_sub:"クラシック復刻 · 矢印 / スワイプで操作",
+    select:"ステージ選択", jump:"ジャンプ:", go:"GO", back:"戻る",
+    paused:"ポーズ", resume:"再開", menu:"メニュー",
+    win:"クリア!", next:"次へ \u25B6", gameover:"ゲームオーバー", retry:"リトライ",
+    score_lbl:"スコア", goal_lbl:"目標", pause_btn:"停止", boost_btn:"加速",
+    hint:"キー: 矢印/WASD 移動 · スペース 一時停止 · Shift で加速",
+    resume_fmt:"{n}面を続ける", wall_solid:"壁あり", wall_wrap:"通り抜け",
+    milestone:"マイルストーン!", score_fmt:"スコア {s}", eaten_fmt:"({a}/{g} 個)",
+    hit_wall:"壁に激突!", hit_obstacle:"障害物に激突!", hit_self:"自分に激突!",
+    sound_on:"音:ON", sound_off:"音:OFF", cleared_lbl:"クリア",
+    demo_end:"体験版終了!", demo_sub:"全5000面を解放\n＋ボーナス＋8-bit音",
+    unlock:"製品版 $3", stats_fmt:"クリア {c}/{t} · \u2605{s}/{m}"
+  },
+  ko:{
+    menu_sub:"클래식 리메이크 · 화살표 / 스와이프로 이동",
+    select:"스테이지 선택", jump:"이동:", go:"GO", back:"뒤로",
+    paused:"일시정지", resume:"계속", menu:"메뉴",
+    win:"클리어!", next:"다음 \u25B6", gameover:"게임 오버", retry:"다시 시도",
+    score_lbl:"점수", goal_lbl:"목표", pause_btn:"정지", boost_btn:"가속",
+    hint:"키: 화살표/WASD 이동 · 스페이스 일시정지 · Shift 가속",
+    resume_fmt:"{n}관 계속하기", wall_solid:"벽", wall_wrap:"통과",
+    milestone:"마일스톤!", score_fmt:"점수 {s}", eaten_fmt:"({a}/{g} 먹음)",
+    hit_wall:"벽에 부딪힘!", hit_obstacle:"장애물 충돌!", hit_self:"자기 몸 충돌!",
+    sound_on:"소리:켬", sound_off:"소리:끔", cleared_lbl:"클리어",
+    demo_end:"체험판 종료!", demo_sub:"5000 스테이지 해제\n＋보너스＋8비트 사운드",
+    unlock:"정식판 $3", stats_fmt:"클리어 {c}/{t} · \u2605{s}/{m}"
+  }
+};
+const HTML_LANG={zh:"zh-TW",en:"en",ja:"ja",ko:"ko"};
+const LANG_KEY='snakeRetroLang_v1';
+let LANG = localStorage.getItem(LANG_KEY) || null;
+
+function t(key,vars){
+  let s = (I18N[LANG]&&I18N[LANG][key]) || (I18N.en[key]) || key;
+  if(vars) for(const k in vars) s=s.replace('{'+k+'}',vars[k]);
+  return s;
+}
+function applyLang(){
+  document.documentElement.lang = HTML_LANG[LANG]||'en';
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    el.innerHTML = t(el.getAttribute('data-i18n')).replace(/\n/g,'<br>');
+  });
+  setResumeBtn(); updateSoundBtn(); updateMenuStats();
+  if(level) updateHud();
+}
+function chooseLang(code){
+  LANG=code; localStorage.setItem(LANG_KEY,code);
+  applyLang(); showPanel('menuPanel');
+}
+
+/* ============================================================
+   8-bit 音效 (WebAudio，無檔案)
+   ============================================================ */
+let audioOn = (localStorage.getItem('snakeRetroSound')||'1')==='1';
+let actx=null;
+function unlockAudio(){
+  try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+       if(actx.state==='suspended') actx.resume(); }catch(e){}
+}
+function beep(freq,dur,type,vol){
+  if(!audioOn||!actx)return;
+  try{
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type=type||'square'; o.frequency.value=freq;
+    const t0=actx.currentTime;
+    g.gain.setValueAtTime(vol||0.05,t0);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t0); o.stop(t0+dur);
+  }catch(e){}
+}
+function sEat(){ beep(660,0.06,'square',0.05); }
+function sBonus(){ beep(880,0.07,'square',0.06); setTimeout(()=>beep(1320,0.1,'square',0.06),70); }
+function sDie(){ beep(180,0.18,'sawtooth',0.07); setTimeout(()=>beep(110,0.28,'sawtooth',0.07),120); }
+function sWin(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.12,'square',0.06),i*85)); }
+['pointerdown','touchstart','keydown'].forEach(ev=>window.addEventListener(ev,unlockAudio));
+
+const GRID = 17;                 // 17 x 17 格盤面（Nokia 風格）
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const DPR = Math.max(1, Math.min(2, window.devicePixelRatio||1));
+let CELL;
+
+function fitCanvas(){
+  const cssW = canvas.clientWidth;
+  CELL = Math.floor(cssW / GRID);
+  const px = CELL * GRID;
+  canvas.width = px * DPR;
+  canvas.height = px * DPR;
+  canvas.style.height = px + 'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.imageSmoothingEnabled = false;
+}
+
+const C = { bg:'#9bbc0f', dark:'#0f380f', mid:'#306230', light:'#8bac0f', wall:'#0f380f' };
+
+/* ============================================================
+   程序化關卡生成器
+   ============================================================ */
+function mulberry32(a){
+  return function(){
+    a|=0;a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+
+function genLevel(n){
+  const rnd = mulberry32(n*2654435761 >>> 0);
+  const goal = Math.min(60, 3 + Math.floor((n-1)/12) + Math.floor(Math.sqrt(n)/2));
+  const speed = Math.max(55, 160 - Math.floor((n-1)*1.1) - Math.floor(Math.sqrt(n)*3));
+  const milestone = (n%100===0);
+  const solidWall = n>=8 && ( (Math.floor(n/4)%2===0) || n>=300 || milestone );
+  let obstacleBudget = Math.floor((n-1)/3);
+  obstacleBudget = Math.min(obstacleBudget, Math.floor(GRID*GRID*0.28));
+  if(n<5) obstacleBudget = 0;
+
+  const styles = ['scatter','pillars','bars','cross','spiral','rooms','diagonal','frame'];
+  const style = styles[ n % styles.length ];
+
+  const walls = new Set();
+  const key = (x,y)=> x+'_'+y;
+  const inBounds=(x,y)=> x>=0&&y>=0&&x<GRID&&y<GRID;
+  const safeZone = new Set();
+  const cx=Math.floor(GRID/2), cy=Math.floor(GRID/2);
+  for(let dx=-2;dx<=2;dx++)for(let dy=-2;dy<=2;dy++) safeZone.add(key(cx+dx,cy+dy));
+
+  function place(x,y){
+    if(!inBounds(x,y))return;
+    if(safeZone.has(key(x,y)))return;
+    if((x===0||y===0||x===GRID-1||y===GRID-1)) return;
+    walls.add(key(x,y));
+  }
+
+  let placed=0, guard=0;
+  function build(){
+    switch(style){
+      case 'pillars':{
+        for(let y=2;y<GRID-2&&placed<obstacleBudget;y+=3)
+          for(let x=2;x<GRID-2&&placed<obstacleBudget;x+=3){
+            if(rnd()<0.8){place(x,y);placed++;}
+          }
+        break;}
+      case 'bars':{
+        for(let y=3;y<GRID-3&&placed<obstacleBudget;y+=3){
+          const len=2+Math.floor(rnd()*(GRID-6));
+          const sx=1+Math.floor(rnd()*(GRID-2-len));
+          for(let x=sx;x<sx+len&&placed<obstacleBudget;x++){place(x,y);placed++;}
+        }
+        break;}
+      case 'cross':{
+        for(let i=2;i<GRID-2&&placed<obstacleBudget;i++){
+          if(i<cx-1||i>cx+1){place(i,cy);placed++;place(cx,i);placed++;}
+        }
+        break;}
+      case 'spiral':{
+        let x=2,y=2,dir=0,steps=GRID-4,run=steps;
+        const dirs=[[1,0],[0,1],[-1,0],[0,-1]];
+        while(placed<obstacleBudget&&guard++<2000){
+          if(rnd()<0.85){place(x,y);placed++;}
+          x+=dirs[dir][0];y+=dirs[dir][1];
+          if(--run===0){dir=(dir+1)%4;if(dir%2===0)steps--;run=Math.max(1,steps);}
+          if(steps<=0)break;
+        }
+        break;}
+      case 'rooms':{
+        const m=Math.floor(GRID/2);
+        for(let i=2;i<GRID-2&&placed<obstacleBudget;i++){
+          if(Math.abs(i-m)>1){place(m,i);placed++;}
+        }
+        for(let i=2;i<GRID-2&&placed<obstacleBudget;i++){
+          if(rnd()<0.6&&Math.abs(i-m)>1){place(i,Math.floor(GRID/3));placed++;}
+        }
+        break;}
+      case 'diagonal':{
+        for(let i=1;i<GRID-1&&placed<obstacleBudget;i++){
+          if(rnd()<0.85){place(i,i);placed++;}
+          if(rnd()<0.6){place(i,GRID-1-i);placed++;}
+        }
+        break;}
+      case 'frame':{
+        const pad=2;
+        for(let i=pad;i<GRID-pad&&placed<obstacleBudget;i++){
+          place(i,pad);place(i,GRID-1-pad);
+          place(pad,i);place(GRID-1-pad,i);
+          placed+=4;
+        }
+        break;}
+      default:{
+        while(placed<obstacleBudget&&guard++<3000){
+          const x=1+Math.floor(rnd()*(GRID-2));
+          const y=1+Math.floor(rnd()*(GRID-2));
+          if(!walls.has(key(x,y))&&!safeZone.has(key(x,y))){place(x,y);placed++;}
+        }
+      }
+    }
+  }
+  build();
+  return { n, goal, speed, solidWall, walls, style, milestone, cx, cy };
+}
+
+function reachableCount(level){
+  const blocked=new Set(level.walls);
+  if(level.solidWall){
+    for(let i=0;i<GRID;i++){blocked.add(i+'_0');blocked.add(i+'_'+(GRID-1));blocked.add('0_'+i);blocked.add((GRID-1)+'_'+i);}
+  }
+  const start=level.cx+'_'+level.cy;
+  const seen=new Set([start]);
+  const q=[[level.cx,level.cy]];
+  while(q.length){
+    const [x,y]=q.pop();
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      let nx=x+dx,ny=y+dy;
+      if(!level.solidWall){nx=(nx+GRID)%GRID;ny=(ny+GRID)%GRID;}
+      if(nx<0||ny<0||nx>=GRID||ny>=GRID)continue;
+      const k=nx+'_'+ny;
+      if(seen.has(k)||blocked.has(k))continue;
+      seen.add(k);q.push([nx,ny]);
+    }
+  }
+  return seen.size;
+}
+
+/* ============================================================
+   進度存檔（含每關星等）
+   ============================================================ */
+const SAVE_KEY='snakeRetroSave_v1';
+function loadSave(){
+  try{const s=JSON.parse(localStorage.getItem(SAVE_KEY))||{};
+      return {cleared:s.cleared||0,current:s.current||1,stars:s.stars||{}};}
+  catch(e){return {cleared:0,current:1,stars:{}};}
+}
+function persist(){localStorage.setItem(SAVE_KEY,JSON.stringify(save));}
+let save=loadSave();
+function totalStars(){let n=0;for(const k in save.stars)n+=save.stars[k];return n;}
+
+/* ============================================================
+   遊戲狀態
+   ============================================================ */
+let level, snake, dir, nextDir, food, bonus, eaten, eatCount, bonusEaten,
+    score, alive, running, boosting, levelStart;
+let acc=0, lastT=0, rafId=null;
+
+function startLevel(n){
+  n=Math.max(1,Math.min(TOTAL,n|0));
+  level=genLevel(n);
+  let tries=0;
+  while(reachableCount(level) < level.goal+25 && level.walls.size>0 && tries++<8){
+    const arr=[...level.walls];
+    for(let i=0;i<Math.ceil(arr.length*0.25);i++) level.walls.delete(arr[i]);
+  }
+  snake=[{x:level.cx,y:level.cy}];
+  for(let i=1;i<3;i++) snake.push({x:level.cx-i,y:level.cy});
+  dir={x:1,y:0}; nextDir={x:1,y:0};
+  eaten=0; eatCount=0; bonusEaten=0; score=0; bonus=null;
+  alive=true; boosting=false; levelStart=performance.now();
+  unlockAudio();
+  spawnFood();
+  save.current=n; persist();
+  setResumeBtn(); updateHud();
+  showPanel(null);
+  running=true; acc=0; lastT=performance.now();
+  if(!rafId) rafId=requestAnimationFrame(loop);
+}
+
+function occupied(x,y){
+  if(level.walls.has(x+'_'+y))return true;
+  for(const s of snake) if(s.x===x&&s.y===y)return true;
+  return false;
+}
+function freeCell(){
+  let x,y,g=0;
+  do{ x=Math.floor(Math.random()*GRID); y=Math.floor(Math.random()*GRID); g++;
+      if(level.solidWall&&(x===0||y===0||x===GRID-1||y===GRID-1)) continue;
+      if(!occupied(x,y)&&!(food&&food.x===x&&food.y===y)&&!(bonus&&bonus.x===x&&bonus.y===y)) return {x,y};
+  }while(g<400);
+  return null;
+}
+function spawnFood(){ const c=freeCell(); if(c) food=c; }
+function spawnBonus(){
+  const c=freeCell(); if(!c)return;
+  bonus={x:c.x,y:c.y,value:30+level.n*2,expire:performance.now()+6000};
+}
+
+function setDir(nx,ny){
+  if(snake.length>1 && nx===-dir.x && ny===-dir.y) return;
+  nextDir={x:nx,y:ny};
+}
+
+function step(){
+  dir=nextDir;
+  let hx=snake[0].x+dir.x, hy=snake[0].y+dir.y;
+  if(level.solidWall){
+    if(hx<0||hy<0||hx>=GRID||hy>=GRID){return die(t('hit_wall'));}
+  }else{
+    hx=(hx+GRID)%GRID; hy=(hy+GRID)%GRID;
+  }
+  if(level.walls.has(hx+'_'+hy)) return die(t('hit_obstacle'));
+  for(let i=0;i<snake.length-1;i++) if(snake[i].x===hx&&snake[i].y===hy) return die(t('hit_self'));
+
+  snake.unshift({x:hx,y:hy});
+  if(food&&hx===food.x&&hy===food.y){
+    eaten++; eatCount++; score += 10 + Math.floor(level.n/5); sEat();
+    if(eaten>=level.goal){ return win(); }
+    spawnFood();
+    // 每吃 4 顆冒出限時 Bonus 果（經典 Snake II 招牌）
+    if(!bonus && level.goal>=5 && eatCount%4===0 && eaten<level.goal-1) spawnBonus();
+  }else{
+    snake.pop();
+    if(bonus&&hx===bonus.x&&hy===bonus.y){
+      score+=bonus.value; bonusEaten++; bonus=null; sBonus();
+    }
+  }
+  updateHud();
+}
+
+function die(msg){
+  alive=false; running=false; sDie();
+  document.getElementById('loseInfo').textContent=msg+' '+t('eaten_fmt',{a:eaten,g:level.goal});
+  showPanel('losePanel');
+}
+function win(){
+  running=false; sWin();
+  // 星等：依完成速度（按住加速＝更快＝更多星）
+  const elapsed=performance.now()-levelStart;
+  const par=level.goal*level.speed*2.0;
+  const stars = elapsed<par*0.65?3 : elapsed<par?2 : 1;
+  if(stars>(save.stars[level.n]||0)) save.stars[level.n]=stars;
+  if(level.n>save.cleared) save.cleared=level.n;
+  save.current=Math.min(TOTAL,level.n+1);
+  persist(); setResumeBtn(); updateMenuStats();
+
+  // 試玩版：清完第 20 關 → 導購
+  if(IS_DEMO && level.n>=DEMO_LIMIT){
+    document.getElementById('upsellScore').textContent=
+      '\u2605 '+totalStars()+'/'+(TOTAL*3);
+    showPanel('upsellPanel'); return;
+  }
+  document.getElementById('winLevel').textContent='LV '+level.n;
+  document.getElementById('winStars').textContent='\u2605'.repeat(stars)+'\u2606'.repeat(3-stars);
+  document.getElementById('winInfo').textContent=
+    t('score_fmt',{s:score})+(level.milestone?' · '+t('milestone'):'');
+  showPanel('winPanel');
+}
+
+/* ============================================================
+   渲染
+   ============================================================ */
+function draw(){
+  const px=CELL*GRID;
+  ctx.fillStyle=C.bg; ctx.fillRect(0,0,px,px);
+  ctx.fillStyle='rgba(15,56,15,.06)';
+  for(let i=0;i<GRID;i++){ ctx.fillRect(i*CELL,0,1,px); ctx.fillRect(0,i*CELL,px,1); }
+  if(level.solidWall){
+    ctx.fillStyle=C.wall;
+    for(let i=0;i<GRID;i++){ cellRect(i,0);cellRect(i,GRID-1);cellRect(0,i);cellRect(GRID-1,i); }
+  }
+  ctx.fillStyle=C.mid;
+  for(const k of level.walls){const [x,y]=k.split('_');cellRect(+x,+y);}
+  // 食物（閃爍）
+  if(food){
+    ctx.fillStyle=C.dark;
+    const pad=(Math.floor(performance.now()/250)%2)===0?2:3;
+    ctx.fillRect(food.x*CELL+pad,food.y*CELL+pad,CELL-pad*2,CELL-pad*2);
+  }
+  // Bonus 果（甜甜圈狀，快閃；快過期時更急促）
+  if(bonus){
+    const left=bonus.expire-performance.now();
+    const rate=left<2000?80:150;
+    const on=(Math.floor(performance.now()/rate)%2)===0;
+    if(on){
+      ctx.fillStyle=C.dark;
+      ctx.fillRect(bonus.x*CELL+1,bonus.y*CELL+1,CELL-2,CELL-2);
+      ctx.fillStyle=C.bg;
+      ctx.fillRect(bonus.x*CELL+4,bonus.y*CELL+4,CELL-8,CELL-8);
+      ctx.fillStyle=C.dark;
+      ctx.fillRect(bonus.x*CELL+CELL*0.42,bonus.y*CELL+CELL*0.42,CELL*0.16,CELL*0.16);
+    }
+  }
+  // 蛇
+  for(let i=0;i<snake.length;i++){
+    ctx.fillStyle = i===0 ? C.dark : C.mid;
+    const s=snake[i]; const pad = i===0?1:2;
+    ctx.fillRect(s.x*CELL+pad,s.y*CELL+pad,CELL-pad*2,CELL-pad*2);
+  }
+  const h=snake[0];
+  ctx.fillStyle=C.bg;
+  const ex=h.x*CELL, ey=h.y*CELL, e=Math.max(2,CELL*0.16);
+  if(dir.x!==0){
+    ctx.fillRect(ex+CELL*0.55,ey+CELL*0.25,e,e);
+    ctx.fillRect(ex+CELL*0.55,ey+CELL*0.6,e,e);
+  }else{
+    ctx.fillRect(ex+CELL*0.25,ey+CELL*0.55,e,e);
+    ctx.fillRect(ex+CELL*0.6,ey+CELL*0.55,e,e);
+  }
+}
+function cellRect(x,y){ctx.fillRect(x*CELL+1,y*CELL+1,CELL-2,CELL-2);}
+
+/* ============================================================
+   主迴圈（含漸進加速：蛇越長越快）
+   ============================================================ */
+function loop(t){
+  rafId=requestAnimationFrame(loop);
+  if(bonus && performance.now()>bonus.expire) bonus=null;
+  if(running){
+    const grown=Math.max(0,snake.length-3);
+    let interval=Math.max(45, level.speed - grown*1.3);
+    if(boosting) interval=Math.max(32, interval*0.55);
+    acc += t-lastT; lastT=t;
+    while(acc>=interval){ if(running){step();} acc-=interval; }
+  }else{ lastT=t; }
+  if(level) draw();
+}
+
+/* ============================================================
+   HUD / 面板
+   ============================================================ */
+function updateHud(){
+  document.getElementById('hudLevel').textContent='LV '+level.n;
+  document.getElementById('hudMode').textContent=
+    t(level.solidWall?'wall_solid':'wall_wrap')+'·'+level.style.toUpperCase();
+  document.getElementById('hudScore').textContent=score;
+  document.getElementById('hudGoal').textContent=eaten+'/'+level.goal;
+}
+function setResumeBtn(){
+  const b=document.getElementById('playBtn');
+  if(b) b.textContent=t('resume_fmt',{n:save.current});
+}
+function updateSoundBtn(){
+  const b=document.getElementById('soundBtn');
+  if(b) b.textContent=t(audioOn?'sound_on':'sound_off');
+}
+function updateMenuStats(){
+  const el=document.getElementById('menuStats');
+  if(el) el.textContent=t('stats_fmt',{c:save.cleared,t:TOTAL,s:totalStars(),m:TOTAL*3});
+}
+const panels=['langPanel','menuPanel','selectPanel','pausePanel','winPanel','losePanel','upsellPanel'];
+function showPanel(id){
+  panels.forEach(p=>document.getElementById(p).classList.toggle('hidden',p!==id));
+}
+
+/* ============================================================
+   關卡選擇畫面
+   ============================================================ */
+const PAGE=50;
+let page=0;
+function renderLevelGrid(){
+  const grid=document.getElementById('levelGrid');
+  grid.innerHTML='';
+  const start=page*PAGE+1, end=Math.min(TOTAL,start+PAGE-1);
+  document.getElementById('pageLabel').textContent=start+'-'+end;
+  for(let n=start;n<=end;n++){
+    const b=document.createElement('button');
+    b.textContent=n;
+    const unlocked = n<=save.cleared+1;
+    if(n<=save.cleared) b.className='cleared';
+    else if(!unlocked) b.className='locked';
+    if(n===save.current) b.className+=' current';
+    if(save.stars[n]){
+      const st=document.createElement('div'); st.className='st';
+      st.textContent='\u2605'.repeat(save.stars[n]);
+      b.appendChild(st);
+    }
+    if(unlocked) b.onclick=()=>startLevel(n);
+    grid.appendChild(b);
+  }
+}
+function gotoLevelPageOf(n){ page=Math.floor((n-1)/PAGE); renderLevelGrid(); }
+
+/* ============================================================
+   控制
+   ============================================================ */
+const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+document.querySelectorAll('.dpad [data-dir]').forEach(b=>{
+  const handler=e=>{e.preventDefault();const d=DIRS[b.dataset.dir];setDir(d[0],d[1]);};
+  b.addEventListener('touchstart',handler,{passive:false});
+  b.addEventListener('mousedown',handler);
+});
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='arrowup'||k==='w')setDir(0,-1);
+  else if(k==='arrowdown'||k==='s')setDir(0,1);
+  else if(k==='arrowleft'||k==='a')setDir(-1,0);
+  else if(k==='arrowright'||k==='d')setDir(1,0);
+  else if(k===' '){e.preventDefault();togglePause();}
+  if(k==='shift') boosting=true;
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
+});
+window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='shift')boosting=false;});
+
+const btnA=document.getElementById('btnA');
+['touchstart','mousedown'].forEach(ev=>btnA.addEventListener(ev,e=>{e.preventDefault();boosting=true;}));
+['touchend','mouseup','mouseleave','touchcancel'].forEach(ev=>btnA.addEventListener(ev,()=>boosting=false));
+document.getElementById('btnB').addEventListener('click',togglePause);
+
+let tsx=0,tsy=0;
+canvas.addEventListener('touchstart',e=>{const t=e.touches[0];tsx=t.clientX;tsy=t.clientY;},{passive:true});
+canvas.addEventListener('touchmove',e=>{e.preventDefault();},{passive:false});
+canvas.addEventListener('touchend',e=>{
+  const t=e.changedTouches[0];const dx=t.clientX-tsx,dy=t.clientY-tsy;
+  if(Math.abs(dx)<18&&Math.abs(dy)<18)return;
+  if(Math.abs(dx)>Math.abs(dy)) setDir(dx>0?1:-1,0); else setDir(0,dy>0?1:-1);
+});
+
+function togglePause(){
+  if(!level||!alive)return;
+  if(running){running=false;showPanel('pausePanel');}
+  else{running=true;lastT=performance.now();showPanel(null);}
+}
+
+/* ============================================================
+   按鈕綁定
+   ============================================================ */
+document.querySelectorAll('#langPanel [data-lang]').forEach(b=>{
+  b.onclick=()=>chooseLang(b.dataset.lang);
+});
+document.getElementById('playBtn').onclick=()=>startLevel(save.current);
+document.getElementById('selectBtn').onclick=()=>{gotoLevelPageOf(save.current);showPanel('selectPanel');};
+document.getElementById('soundBtn').onclick=()=>{
+  audioOn=!audioOn; localStorage.setItem('snakeRetroSound',audioOn?'1':'0');
+  updateSoundBtn(); if(audioOn){unlockAudio();sEat();}
+};
+document.getElementById('backBtn').onclick=()=>showPanel('menuPanel');
+document.getElementById('pagePrev').onclick=()=>{if(page>0){page--;renderLevelGrid();}};
+document.getElementById('pageNext').onclick=()=>{if((page+1)*PAGE<TOTAL){page++;renderLevelGrid();}};
+document.getElementById('jumpBtn').onclick=()=>{
+  const v=parseInt(document.getElementById('jumpInput').value,10);
+  if(v>=1&&v<=TOTAL){ if(v<=save.cleared+1) startLevel(v); else {gotoLevelPageOf(v);} }
+};
+document.getElementById('resumeBtn').onclick=togglePause;
+document.getElementById('quitBtn').onclick=()=>{running=false;setResumeBtn();updateMenuStats();showPanel('menuPanel');};
+document.getElementById('nextBtn').onclick=()=>startLevel(save.current);
+document.getElementById('winMenuBtn').onclick=()=>{setResumeBtn();updateMenuStats();showPanel('menuPanel');};
+document.getElementById('retryBtn').onclick=()=>startLevel(level.n);
+document.getElementById('loseMenuBtn').onclick=()=>{setResumeBtn();updateMenuStats();showPanel('menuPanel');};
+document.getElementById('unlockBtn').onclick=()=>{window.open(BUY_URL,'_blank');};
+document.getElementById('upsellReplayBtn').onclick=()=>startLevel(DEMO_LIMIT);
+document.getElementById('upsellMenuBtn').onclick=()=>{setResumeBtn();updateMenuStats();showPanel('menuPanel');};
+
+/* ============================================================
+   啟動
+   ============================================================ */
+function boot(){
+  fitCanvas();
+  document.getElementById('brandRight').textContent = IS_DEMO ? 'DEMO' : (FULL_MAX+' LV');
+  const ji=document.getElementById('jumpInput');
+  ji.max=TOTAL; ji.placeholder='1-'+TOTAL;
+  level=genLevel(save.current);
+  snake=[{x:level.cx,y:level.cy},{x:level.cx-1,y:level.cy},{x:level.cx-2,y:level.cy}];
+  dir={x:1,y:0};food={x:level.cx+3,y:level.cy};
+  draw();
+  if(LANG){ applyLang(); showPanel('menuPanel'); }
+  else{ showPanel('langPanel'); }
+  rafId=requestAnimationFrame(loop);
+}
+window.addEventListener('resize',()=>{fitCanvas();if(level)draw();});
+boot();
+})();
+</script>
+</body>
+</html>
